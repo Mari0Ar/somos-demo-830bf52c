@@ -1,0 +1,81 @@
+/* Latin variable fonts from Fontsource. Font Awesome Free 6.5.1, Copyright 2023 Fonticons, Inc. Licenses accompany this stylesheet. Embedded WOFF2 also supports opening the site from disk. */
+
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("a30ddcd349703aff7464.woff2") format('woff2');
+}
+
+@font-face {
+  font-family: 'Open Sans';
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url("d8e4fe0452aa2076429a.woff2") format('woff2');
+}
+
+@font-face {
+  font-family: 'Caveat';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("891951df5e8b5b0f0bc7.woff2") format('woff2');
+}
+
+@font-face {
+  font-family: 'Font Awesome 6 Free';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("1fbdfd5b5eeb365202f3.woff2") format('woff2');
+}
+
+@font-face {
+  font-family: 'Font Awesome 6 Brands';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("33bc709adb75706b44e2.woff2") format('woff2');
+}
+
+.fa-solid, .fa-brands { display: inline-block; font-style: normal; font-variant: normal; line-height: 1; text-rendering: auto; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+.fa-solid { font-family: 'Font Awesome 6 Free'; font-weight: 900; }
+.fa-brands { font-family: 'Font Awesome 6 Brands'; font-weight: 400; }
+
+.fa-arrow-down::before { content: "\f063"; }
+
+.fa-arrow-right::before { content: "\f061"; }
+
+.fa-linkedin-in::before { content: "\f0e1"; }
+
+.fa-file-circle-check::before { content: "\e5a0"; }
+
+.fa-shield-halved::before { content: "\f3ed"; }
+
+.fa-chart-line::before { content: "\f201"; }
+
+.fa-arrow-left::before { content: "\f060"; }
+
+.fa-google::before { content: "\f1a0"; }
+
+.fa-arrow-up-right-from-square::before { content: "\f08e"; }
+
+.fa-mobile-screen-button::before { content: "\f3cd"; }
+
+.fa-envelope-open-text::before { content: "\f658"; }
+
+.fa-location-dot::before { content: "\f3c5"; }
+
+.fa-whatsapp::before { content: "\f232"; }
+
+.fa-facebook-f::before { content: "\f39e"; }
+
+.fa-instagram::before { content: "\f16d"; }
+
+.fa-paper-plane::before { content: "\f1d8"; }
+
+.fa-arrow-up::before { content: "\f062"; }
+
+.fa-xmark::before { content: "\f00d"; }
