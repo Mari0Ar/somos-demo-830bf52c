@@ -2,22 +2,18 @@
     "use strict";
 
     const PROFILE_URL = "https://maps.app.goo.gl/HiZke5s4AtENhopQ6";
-    const ENDPOINT_PATH = "/public/data/google-reviews.json";
+    const ENDPOINT_PATH = "public/data/google-reviews.json";
     const AUTOPLAY_DELAY = 6800;
-    const FETCH_TIMEOUT = 8000;
+    const FETCH_TIMEOUT = 10000;
     const MAX_PAYLOAD_SIZE = 120000;
-    const STALE_AFTER = 36 * 60 * 60 * 1000;
-    const LIMITS = Object.freeze({ reviews: 5, author: 80, text: 600, date: 40 });
     const STATE_MESSAGES = Object.freeze({
-        loading: "Cargando reseñas de Google…",
-        preview: "\u200B",
-        ready: "Reseñas verificadas en Google.",
-        empty: "Google todavía no devolvió reseñas para mostrar. Podés consultar el perfil.",
-        error: "No pudimos cargar las reseñas ahora. Podés consultar el perfil de Google.",
-        stale: "Mostramos la última actualización disponible de Google."
+        loading: "Cargando reseñas de Google Maps…",
+        ready: "Reseñas ordenadas por relevancia.",
+        empty: "Por ahora no hay reseñas para mostrar acá. Podés consultar el perfil del estudio.",
+        direct: "Consultá las reseñas en el perfil del estudio.",
+        quota: "Podés seguir leyendo las reseñas del estudio en Google Maps.",
+        error: "No pudimos cargar las reseñas ahora. Podés verlas en Google Maps."
     });
-
-    let modalSequence = 0;
 
     function boot() {
         document.querySelectorAll("[data-reviews-widget]").forEach(setupReviewsWidget);
@@ -26,6 +22,7 @@
     function setupReviewsWidget(root) {
         const ui = {
             status: root.querySelector("[data-reviews-status]"),
+            sample: root.querySelector("[data-reviews-sample]"),
             viewport: root.querySelector("[data-reviews-viewport]"),
             track: root.querySelector("[data-reviews-track]"),
             dots: root.querySelector("[data-reviews-dots]"),
@@ -34,7 +31,7 @@
             next: root.querySelector("[data-reviews-next]"),
             rating: root.querySelector("[data-reviews-rating]"),
             total: root.querySelector("[data-reviews-total]"),
-            updated: root.querySelector("[data-reviews-updated]"),
+            providers: root.querySelector("[data-reviews-providers]"),
             profile: root.querySelector("[data-reviews-profile]")
         };
 
@@ -43,7 +40,6 @@
             return;
         }
 
-        const profileUrl = resolveProfileUrl(root, ui.profile);
         const reviewByCard = new WeakMap();
         const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
         let reviews = [];
@@ -56,10 +52,10 @@
         let hasFocus = false;
         let modal = null;
 
-        configureProfileLink(ui.profile, profileUrl);
+        configureProfileLink(ui.profile, PROFILE_URL);
         clearStats(ui);
         clearReviews(ui);
-        setWidgetState("loading");
+        setWidgetState(root.dataset.endpoint ? "loading" : "direct");
 
         function setWidgetState(state) {
             currentState = state;
@@ -96,6 +92,7 @@
             slides.forEach((slide, index) => {
                 const isActive = index === currentIndex;
                 slide.classList.toggle("is-active", isActive);
+                slide.inert = !isActive;
                 slide.setAttribute("aria-hidden", String(!isActive));
                 const moreButton = slide.querySelector("[data-review-more]");
                 if (moreButton) {
@@ -117,6 +114,7 @@
 
             currentIndex = index;
             syncSlider();
+            if (motionQuery.matches) syncReadMoreButtons(ui.track);
             if (restart) {
                 syncAutoplay();
             }
@@ -163,11 +161,12 @@
             });
         }
 
-        function openModal(review, trigger) {
+        function openModal(review) {
             if (!modal) {
-                modal = createReviewModal(profileUrl, motionQuery);
+                modal = createReviewModal(syncAutoplay, ui.sample?.dataset.reviewsSample);
             }
-            modal.open(review, trigger);
+            modal.open(review);
+            syncAutoplay();
         }
 
         function clearAutoplay() {
@@ -184,6 +183,7 @@
                 && !document.hidden
                 && !motionQuery.matches
                 && !ui.pause?.hasAttribute("data-paused")
+                && !modal?.isOpen()
                 && !isHovered
                 && !hasFocus;
         }
@@ -201,33 +201,21 @@
             }, AUTOPLAY_DELAY);
         }
 
-        function applyPayload(normalized) {
-
-            if (normalized.status === "preview") {
-                clearReviews(ui);
-                clearStats(ui);
-                setWidgetState("preview");
+        function applyPayload(payload) {
+            if (payload.status !== "ready") {
+                setWidgetState(payload.status);
                 return;
             }
-
-            if (normalized.status === "error") {
-                clearReviews(ui);
-                clearStats(ui);
-                setWidgetState("error");
-                return;
+            if (payload.sample && !ui.sample?.dataset.reviewsSample) throw new Error("reviews-sample-disabled");
+            if (payload.profileUrl) configureProfileLink(ui.profile, payload.profileUrl);
+            renderReviews(payload.reviews);
+            renderStats(ui, payload);
+            setWidgetState("ready");
+            if (payload.sample) {
+                ui.status.textContent = ui.sample.dataset.reviewsSample;
+                ui.sample.hidden = false;
+                root.dataset.sample = "true";
             }
-
-            if (normalized.status === "empty" || normalized.reviews.length === 0) {
-                clearReviews(ui);
-                clearStats(ui);
-                setWidgetState("empty");
-                return;
-            }
-
-            renderReviews(normalized.reviews);
-            renderStats(ui, normalized);
-            const stale = normalized.status === "stale" || isStale(normalized.generatedAt);
-            setWidgetState(stale ? "stale" : "ready");
         }
 
         async function loadReviews() {
@@ -238,7 +226,7 @@
 
             const endpoint = resolveEndpoint(root.dataset.endpoint);
             if (!endpoint) {
-                setWidgetState("error");
+                setWidgetState("direct");
                 return;
             }
 
@@ -251,7 +239,7 @@
                 const options = {
                     headers: { Accept: "application/json" },
                     cache: "no-store",
-                    credentials: "same-origin",
+                    credentials: "omit",
                     redirect: "error",
                     referrerPolicy: "same-origin"
                 };
@@ -260,11 +248,19 @@
                 }
 
                 const response = await fetch(endpoint, options);
-                if (!response.ok) {
+                if (response.status === 429) {
+                    setWidgetState("quota");
+                    return;
+                }
+                if (!response.ok || !/^application\/json(?:;|$)/i.test(response.headers.get("Content-Type") || "")) {
                     throw new Error("reviews-response");
                 }
 
-                applyPayload(await readReviewPayload(response));
+                const payload = await readReviewPayload(response);
+                if (payload.status === "ready" && !payload.sample) {
+                    await requireAvatars(payload, controller?.signal);
+                }
+                applyPayload(payload);
             } catch (error) {
                 clearReviews(ui);
                 clearStats(ui);
@@ -288,7 +284,8 @@
             const card = button.closest("[data-review-card]");
             const review = card ? reviewByCard.get(card) : null;
             if (review) {
-                openModal(review, button);
+                button.focus({ preventScroll: true });
+                openModal(review);
             }
         });
 
@@ -310,11 +307,34 @@
                 syncAutoplay();
             });
         });
-        document.addEventListener("visibilitychange", syncAutoplay);
-        window.addEventListener("resize", syncSlider, { passive: true });
+        function updateVisibility() {
+            if (isVisible && !document.hidden && !document.prerendering) loadReviews();
+            syncAutoplay();
+        }
+
+        function refreshLayout() {
+            syncSlider();
+            syncReadMoreButtons(ui.track);
+        }
+
+        document.addEventListener("visibilitychange", updateVisibility);
+        document.addEventListener("prerenderingchange", updateVisibility);
+        window.addEventListener("resize", refreshLayout, { passive: true });
+        document.fonts?.ready.then(refreshLayout);
+
+        // Fonts can change the height of earlier sections after a deep link is resolved.
+        if (window.location.hash === "#resenas") {
+            window.addEventListener("load", () => {
+                const top = root.getBoundingClientRect().top;
+                const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+                if (window.location.hash === "#resenas" && top < header && top > -120) {
+                    root.scrollIntoView({ block: "start", behavior: "instant" });
+                }
+            }, { once: true });
+        }
 
         const motionListener = () => {
-            syncSlider();
+            refreshLayout();
             syncAutoplay();
         };
         if (typeof motionQuery.addEventListener === "function") {
@@ -325,83 +345,131 @@
 
         if ("IntersectionObserver" in window) {
             const visibilityObserver = new IntersectionObserver((entries) => {
-                const entry = entries[0];
+                const entry = entries[entries.length - 1];
                 isVisible = Boolean(entry?.isIntersecting && entry.intersectionRatio > 0);
-                syncAutoplay();
-            }, { threshold: [0, 0.05] });
+                updateVisibility();
+            }, { threshold: [0, 0.001] });
             visibilityObserver.observe(root);
-
-            const loadObserver = new IntersectionObserver((entries) => {
-                if (!entries.some((entry) => entry.isIntersecting)) {
-                    return;
-                }
-                loadObserver.disconnect();
-                loadReviews();
-            }, { rootMargin: "320px 0px" });
-            loadObserver.observe(root);
         } else {
-            loadReviews();
+            updateVisibility();
         }
     }
 
-    function createReviewCard(review) {
-        const card = document.createElement("article");
-        card.className = "google-review-card";
-        card.setAttribute("data-review-card", "");
+    // A blocked or unavailable photo must not leave an unattributed review on screen.
+    async function requireAvatars(payload, signal) {
+        const checks = payload.reviews.map(async review => {
+            const img = new Image(52, 52);
+            img.referrerPolicy = "no-referrer";
+            img.src = review.avatarUrl;
+            await img.decode();
+            review.avatar = img;
+        });
+        if (!signal) return Promise.all(checks);
+        if (signal.aborted) throw new Error("reviews-timeout");
+        const abort = new Promise((_, reject) => {
+            signal.addEventListener("abort", () => reject(new Error("reviews-timeout")), { once: true });
+        });
+        return Promise.race([Promise.all(checks), abort]);
+    }
 
-        const top = document.createElement("div");
-        top.className = "google-review-card-top";
+    function element(tag, className, text) {
+        const node = document.createElement(tag);
+        node.className = className;
+        if (text) node.textContent = text;
+        return node;
+    }
 
-        const author = document.createElement("div");
-        author.className = "google-review-author";
+    function sourceLink(url, className, label) {
+        const link = element(url ? "a" : "span", className, label);
+        if (url) configureProfileLink(link, url);
+        return link;
+    }
 
-        const avatar = document.createElement("span");
-        avatar.className = "google-review-avatar";
-        avatar.setAttribute("aria-hidden", "true");
-        avatar.textContent = buildInitials(review.authorName);
+    // Google Material Icons, toggle/star (Apache 2.0). The viewBox sets the optical padding.
+    const STAR_PATH = "M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z";
+    const SVG_NS = "http://www.w3.org/2000/svg";
 
-        const authorCopy = document.createElement("div");
-        authorCopy.className = "google-review-author-copy";
-        const authorName = document.createElement("strong");
-        authorName.textContent = review.authorName;
-        const date = document.createElement("span");
-        date.textContent = review.dateLabel;
-        authorCopy.append(authorName, date);
-        author.append(avatar, authorCopy);
-
-        const googleMark = document.createElement("span");
-        googleMark.className = "google-review-mark";
-        googleMark.setAttribute("aria-hidden", "true");
-        const googleIcon = document.createElement("i");
-        googleIcon.className = "fa-brands fa-google";
-        googleMark.appendChild(googleIcon);
-        top.append(author, googleMark);
-
-        const stars = document.createElement("span");
-        stars.className = "google-review-stars";
+    function reviewStars(rating) {
+        const stars = element("span", "google-review-stars");
         stars.setAttribute("role", "img");
-        stars.textContent = review.rating ? "★".repeat(review.rating) : "";
-        stars.setAttribute(
-            "aria-label",
-            review.rating ? `${review.rating} de 5 estrellas` : "Calificación no disponible"
-        );
+        stars.setAttribute("aria-label", rating + " de 5 estrellas");
+        for (let i = 1; i <= 5; i++) {
+            const star = document.createElementNS(SVG_NS, "svg");
+            star.setAttribute("viewBox", "0.5 0 23 23");
+            star.setAttribute("aria-hidden", "true");
+            star.setAttribute("focusable", "false");
+            if (i > rating) star.setAttribute("class", "is-empty");
+            const path = document.createElementNS(SVG_NS, "path");
+            path.setAttribute("d", STAR_PATH);
+            star.append(path);
+            stars.append(star);
+        }
+        return stars;
+    }
 
-        const text = document.createElement("p");
-        text.className = "google-review-text";
-        text.textContent = review.text;
+    function reviewHeader(review) {
+        const top = element("div", "google-review-card-top");
+        const author = sourceLink(review.authorUrl, "google-review-author");
+        const avatar = element("span", "google-review-avatar");
+        const img = review.sample ? element("img", "") : review.avatar.cloneNode(false);
+        img.alt = "";
+        img.width = img.height = 52;
+        img.decoding = "async";
+        img.referrerPolicy = "no-referrer";
+        img.addEventListener("error", () => {
+            const parent = top.closest("article, dialog");
+            if (!parent) return;
+            const notice = element("p", "reviews__status", STATE_MESSAGES.error);
+            const profile = sourceLink(PROFILE_URL, "google-review-more", "Ver perfil en Google Maps");
+            const close = parent.querySelector(".google-review-modal-close");
+            parent.replaceChildren(...(close ? [close] : []), notice, profile);
+        }, { once: true });
+        if (review.sample) {
+            img.className = "sheet-" + review.portrait;
+            img.src = "assets/images/demo/avatars.webp";
+        }
+        avatar.append(img);
 
-        const more = document.createElement("button");
+        const copy = element("span", "google-review-author-copy");
+        const name = element("strong", "", review.authorName);
+        name.dir = "auto";
+        const date = element("time", "", review.dateLabel);
+        date.dateTime = review.publishTime;
+        copy.append(name, date);
+        if (review.translated) copy.append(element("span", "google-review-flag", "Versión localizada de Google"));
+        author.append(avatar, copy);
+        top.append(author, reviewStars(review.rating));
+        return top;
+    }
+
+    function reviewSources(review) {
+        const sources = element("div", "google-review-sources");
+        const original = sourceLink(review.reviewUrl, "google-review-source");
+        const logo = element("img", "");
+        logo.src = "assets/vendor/google-maps/GoogleMaps_Logo_Gray.svg";
+        logo.width = 98;
+        logo.height = 18;
+        logo.alt = "Google Maps";
+        original.append(logo);
+        original.setAttribute("aria-label", review.sample ? "Google Maps · Ejemplo" : "Ver reseña original en Google Maps");
+        sources.append(original);
+        if (review.flagUrl || review.sample) {
+            sources.append(sourceLink(review.flagUrl, "google-review-flag", "Denunciar reseña"));
+        }
+        return sources;
+    }
+
+    function createReviewCard(review) {
+        const card = element("article", "google-review-card");
+        card.setAttribute("data-review-card", "");
+        const text = element("p", "google-review-text", review.text);
+        text.dir = "auto";
+        const more = element("button", "google-review-more", "Leer reseña completa");
         more.type = "button";
-        more.className = "google-review-more";
         more.setAttribute("data-review-more", "");
-        more.textContent = "Leer reseña completa";
+        more.setAttribute("aria-haspopup", "dialog");
         more.hidden = true;
-
-        const accent = document.createElement("span");
-        accent.className = "google-review-accent";
-        accent.setAttribute("aria-hidden", "true");
-
-        card.append(top, stars, text, more, accent);
+        card.append(reviewHeader(review), text, more, reviewSources(review));
         return card;
     }
 
@@ -414,151 +482,44 @@
             }
 
             const overflows = text.scrollHeight > text.clientHeight + 2
-                || text.scrollWidth > text.clientWidth + 2
-                || text.textContent.length > 180;
+                || text.scrollWidth > text.clientWidth + 2;
             button.hidden = !overflows;
             card.classList.toggle("has-review-more", overflows);
         });
     }
 
-    function createReviewModal(profileUrl, motionQuery) {
-        const titleId = `googleReviewModalTitle-${++modalSequence}`;
-        const modal = document.createElement("div");
-        modal.className = "google-review-modal";
-        modal.hidden = true;
-        modal.setAttribute("data-review-modal", "");
-
-        const backdrop = document.createElement("div");
-        backdrop.className = "google-review-modal-backdrop";
-        backdrop.setAttribute("data-review-modal-close", "");
-
-        const dialog = document.createElement("div");
-        dialog.className = "google-review-modal-dialog";
-        dialog.setAttribute("role", "dialog");
-        dialog.setAttribute("aria-modal", "true");
-        dialog.setAttribute("aria-labelledby", titleId);
-        dialog.tabIndex = -1;
-
-        const close = document.createElement("button");
-        close.type = "button";
-        close.className = "google-review-modal-close";
+    function createReviewModal(onClose, sampleNotice) {
+        const dialog = element("dialog", "google-review-modal-dialog");
+        const close = element("button", "google-review-modal-close", "×");
         close.setAttribute("aria-label", "Cerrar reseña");
-        close.setAttribute("data-review-modal-close", "");
-        const closeIcon = document.createElement("i");
-        closeIcon.className = "fa-solid fa-xmark";
-        closeIcon.setAttribute("aria-hidden", "true");
-        close.appendChild(closeIcon);
-
-        const head = document.createElement("div");
-        head.className = "google-review-modal-head";
-        const stars = document.createElement("p");
-        stars.className = "google-review-modal-stars";
-        const author = document.createElement("h4");
-        author.id = titleId;
-        const date = document.createElement("p");
-        date.className = "google-review-modal-date";
-        head.append(stars, author, date);
-
-        const text = document.createElement("p");
-        text.className = "google-review-modal-text";
-
-        const actions = document.createElement("div");
-        actions.className = "google-review-modal-actions";
-        const link = document.createElement("a");
-        link.className = "google-review-modal-link";
-        link.href = profileUrl;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.referrerPolicy = "no-referrer";
-        link.textContent = "Ver perfil en Google";
-        actions.appendChild(link);
-
-        dialog.append(close, head, text, actions);
-        modal.append(backdrop, dialog);
-        document.body.appendChild(modal);
-
-        let returnFocus = null;
-        let closeTimer = 0;
-        let isClosing = false;
-
-        function finishClose() {
-            window.clearTimeout(closeTimer);
-            closeTimer = 0;
-            isClosing = false;
-            modal.hidden = true;
+        close.type = "button";
+        close.autofocus = true;
+        close.addEventListener("click", () => dialog.close());
+        dialog.addEventListener("close", () => {
             document.body.classList.remove("google-review-modal-open");
-
-            if (returnFocus && returnFocus.isConnected) {
-                window.requestAnimationFrame(() => returnFocus.focus());
-            }
-        }
-
-        function closeModal() {
-            if (modal.hidden || isClosing) {
-                return;
-            }
-
-            isClosing = true;
-            modal.classList.remove("is-open");
-            const exitDuration = motionQuery?.matches ? 190 : 260;
-            closeTimer = window.setTimeout(finishClose, exitDuration);
-        }
-
-        modal.querySelectorAll("[data-review-modal-close]").forEach((trigger) => {
-            trigger.addEventListener("click", closeModal);
+            dialog.replaceChildren();
+            onClose();
         });
-
-        modal.addEventListener("keydown", (event) => {
-            if (event.key === "Escape") {
-                event.preventDefault();
-                closeModal();
-                return;
-            }
-
-            if (event.key !== "Tab") {
-                return;
-            }
-
-            const focusable = Array.from(
-                modal.querySelectorAll("a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])")
-            ).filter((element) => !element.hidden);
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-
-            if (!first || !last) {
-                event.preventDefault();
-                dialog.focus();
-            } else if (event.shiftKey && document.activeElement === first) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
-                event.preventDefault();
-                first.focus();
-            }
+        dialog.addEventListener("click", event => {
+            if (event.target !== dialog) return;
+            const box = dialog.getBoundingClientRect();
+            if (event.clientX < box.left || event.clientX > box.right ||
+                event.clientY < box.top || event.clientY > box.bottom) dialog.close();
         });
+        document.body.append(dialog);
 
         return {
-            open(review, trigger) {
-                window.clearTimeout(closeTimer);
-                closeTimer = 0;
-                isClosing = false;
-                returnFocus = trigger || document.activeElement;
-                author.textContent = review.authorName;
-                date.textContent = review.dateLabel;
-                text.textContent = review.text;
-                stars.textContent = review.rating ? "★".repeat(review.rating) : "";
-                stars.setAttribute(
-                    "aria-label",
-                    review.rating ? `${review.rating} de 5 estrellas` : "Calificación no disponible"
-                );
-                modal.hidden = false;
+            isOpen: () => dialog.open,
+            open(review) {
+                dialog.setAttribute("aria-label", "Reseña de " + review.authorName);
+                const text = element("p", "google-review-modal-text", review.text);
+                text.dir = "auto";
+                dialog.replaceChildren(close, reviewHeader(review), text, reviewSources(review));
+                if (review.sample) dialog.append(element("p", "reviews__status", sampleNotice));
                 document.body.classList.add("google-review-modal-open");
-                window.requestAnimationFrame(() => {
-                    modal.classList.add("is-open");
-                    close.focus();
-                });
-            },
-            close: closeModal
+                dialog.showModal();
+                dialog.scrollTop = 0;
+            }
         };
     }
 
@@ -571,7 +532,7 @@
         if (!stream) throw new Error("reviews-empty-response");
 
         const reader = stream.getReader();
-        const decoder = new TextDecoder();
+        const decoder = new TextDecoder("utf-8", { fatal: true });
         let size = 0;
         let text = "";
         try {
@@ -602,103 +563,69 @@
         return normalizePayload(JSON.parse(source));
     }
 
-    function normalizePayload(payload) {
-        if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-            throw new Error("reviews-schema");
-        }
-
-        if (Object.prototype.hasOwnProperty.call(payload, "schemaVersion")
-            && Number(payload.schemaVersion) !== 1) {
-            throw new Error("reviews-schema-version");
-        }
-
-        const rawReviews = payload.reviews || payload.result?.reviews || [];
-        const reviews = Array.isArray(rawReviews)
-            ? rawReviews.slice(0, LIMITS.reviews).map(normalizeReview).filter(Boolean)
-            : [];
-        const rating = boundedNumber(
-            firstDefined(payload.rating, payload.averageRating, payload.result?.rating),
-            0,
-            5
-        );
-        const totalReviews = boundedInteger(
-            firstDefined(
-                payload.totalReviews,
-                payload.totalReviewCount,
-                payload.userRatingCount,
-                payload.result?.userRatingCount
-            ),
-            0,
-            10000000
-        );
-        const generatedAt = boundedString(
-            firstDefined(payload.generatedAt, payload.updatedAt, payload.syncedAt),
-            64
-        );
-        const explicitStatus = boundedString(payload.status, 16).toLowerCase();
-        const allowedStatuses = new Set(["preview", "ready", "empty", "error", "stale"]);
-        let status = allowedStatuses.has(explicitStatus) ? explicitStatus : "";
-
-        // Compatibilidad de lectura con el fixture histórico mientras el workflow migra al esquema 1.
-        if (!status) {
-            if (payload.isPlaceholder === true) {
-                status = "preview";
-            } else if (reviews.length) {
-                status = "ready";
-            } else {
-                status = "empty";
-            }
-        }
-
-        return {
-            status,
-            generatedAt,
-            rating,
-            totalReviews,
-            reviews: status === "preview" || status === "error" || status === "empty" ? [] : reviews
-        };
+    function nonEmpty(value) {
+        return typeof value === "string" && value.trim() !== "";
     }
 
-    function normalizeReview(source) {
-        if (!source || typeof source !== "object" || Array.isArray(source)) {
+    function safeLink(raw, type) {
+        if (!nonEmpty(raw) || !/^https:\/\/[^\s\\]+$/i.test(raw)) return null;
+        let url;
+        try {
+            url = new URL(raw);
+        } catch {
             return null;
         }
-
-        const rawAuthor = firstDefined(
-            source.authorName,
-            source.author_name,
-            source.authorAttribution?.displayName,
-            source.reviewer?.displayName,
-            source.author
-        );
-        const rawText = firstDefined(
-            source.text?.text,
-            source.comment,
-            source.originalText?.text,
-            typeof source.text === "string" ? source.text : null
-        );
-        const text = boundedString(rawText, LIMITS.text);
-        if (!text) {
-            return null;
+        if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+        const { hostname, pathname } = url;
+        if (type === "provider") return /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(hostname) ? url.href : null;
+        if (type === "avatar") {
+            return /^lh\d+\.googleusercontent\.com$/.test(hostname) && pathname.length > 1 ? url.href : null;
         }
+        if (!["google.com", "www.google.com", "maps.google.com"].includes(hostname)) return null;
+        if (type === "profile" && (/^\/maps(?:\/|$)/.test(pathname)
+            || (hostname === "maps.google.com" && pathname === "/"))) return url.href;
+        if (type === "author" && /^\/maps\/contrib\/.+/.test(pathname)) return url.href;
+        if (type === "review" && /^\/maps\/(?:reviews|place)\/.+/.test(pathname)) return url.href;
+        if (type === "flag" && /^\/(?:local\/review\/rap\/report\/?|maps\/report\/.*)$/.test(pathname)) return url.href;
+        return null;
+    }
 
-        const dateSource = firstDefined(
-            source.relativeTimeDescription,
-            source.relativePublishTimeDescription
-        );
-        const dateLabel = boundedString(
-            dateSource || formatDateLabel(
-                firstDefined(source.publishTime, source.createTime, source.updateTime, source.reviewTime)
-            ),
-            LIMITS.date
-        );
+    function normalizePayload(payload) {
+        if (payload?.schemaVersion !== 2 || !Array.isArray(payload.reviews)
+            || payload.reviews.length > 5) throw new Error("reviews-schema");
+        if (payload.status === "empty") return { status: "empty", reviews: [] };
+        const sample = payload.sample === true;
+        if (payload.status !== "ready" || !sample) throw new Error("reviews-status");
+        const profileUrl = safeLink(payload.profileUrl, "profile");
+        if (!sample && !profileUrl) throw new Error("reviews-profile");
 
-        return {
-            authorName: boundedString(rawAuthor, LIMITS.author) || "Cliente de Google",
-            rating: normalizeRating(firstDefined(source.rating, source.starRating, source.stars)),
-            text,
-            dateLabel
-        };
+        const reviews = payload.reviews.map(item => {
+            const { authorName, text, publishTime, rating, portrait } = item;
+            if (!nonEmpty(authorName) || !nonEmpty(text) || !Number.isInteger(rating)
+                || rating < 1 || rating > 5 || !nonEmpty(publishTime)
+                || !Number.isFinite(Date.parse(publishTime))) throw new Error("reviews-content");
+            const fields = { authorName, text, rating, publishTime, translated: item.translated === true, dateLabel: formatDateLabel(publishTime), sample };
+            if (sample && [0, 1, 2].includes(portrait)) return { ...fields, portrait };
+            const authorUrl = safeLink(item.authorUrl, "author");
+            const reviewUrl = safeLink(item.reviewUrl, "review");
+            const avatarUrl = safeLink(item.avatarUrl, "avatar");
+            const flagUrl = safeLink(item.flagUrl, "flag");
+            if (sample || !authorUrl || !reviewUrl || !avatarUrl || (item.flagUrl != null && !flagUrl)) {
+                throw new Error("reviews-attribution");
+            }
+            return { ...fields, authorUrl, reviewUrl, avatarUrl, flagUrl };
+        });
+        const { rating, totalReviews } = payload;
+        if (!reviews.length || (rating != null && (!Number.isFinite(rating) || rating < 1 || rating > 5))
+            || (totalReviews != null && (!Number.isSafeInteger(totalReviews) || totalReviews < reviews.length))
+            || !Array.isArray(payload.attributions)) throw new Error("reviews-stats");
+
+        const attributions = payload.attributions.map(({ provider, providerUri }) => {
+            const link = safeLink(providerUri, "provider");
+            if (!nonEmpty(provider) || (providerUri != null && !link)) throw new Error("reviews-provider");
+            return { provider, providerUri: link };
+        });
+        return { status: "ready", profileUrl, reviews, rating, totalReviews, attributions, sample };
     }
 
     function clearReviews(ui) {
@@ -712,7 +639,7 @@
     }
 
     function clearStats(ui) {
-        [ui.rating, ui.total, ui.updated].forEach((element) => {
+        [ui.rating, ui.total, ui.providers].forEach((element) => {
             if (!element) {
                 return;
             }
@@ -728,21 +655,11 @@
         }));
         setMetric(ui.total, payload.totalReviews, (value) => value.toLocaleString("es-AR"));
 
-        if (!ui.updated) {
-            return;
+        if (ui.providers) {
+            const credits = payload.attributions.map(item => sourceLink(item.providerUri, "", item.provider));
+            ui.providers.replaceChildren(...credits);
+            ui.providers.hidden = !credits.length;
         }
-        const timestamp = Date.parse(payload.generatedAt);
-        if (!Number.isFinite(timestamp)) {
-            ui.updated.textContent = "";
-            ui.updated.hidden = true;
-            return;
-        }
-
-        ui.updated.textContent = `Actualizado ${new Date(timestamp).toLocaleString("es-AR", {
-            dateStyle: "medium",
-            timeStyle: "short"
-        })}`;
-        ui.updated.hidden = false;
     }
 
     function setMetric(element, value, formatter) {
@@ -781,107 +698,12 @@
         link.referrerPolicy = "no-referrer";
     }
 
-    function resolveProfileUrl(root, link) {
-        const candidates = [
-            root.dataset.profileUrl,
-            link?.getAttribute("href"),
-            PROFILE_URL
-        ];
-        return candidates.map(sanitizeGoogleProfileUrl).find(Boolean) || PROFILE_URL;
-    }
-
-    function sanitizeGoogleProfileUrl(value) {
-        if (!value) {
-            return "";
-        }
-
-        try {
-            const url = new URL(String(value));
-            const host = url.hostname.toLowerCase();
-            const isMapsShortLink = host === "maps.app.goo.gl";
-            const isGoogleMapsPage = ["google.com", "www.google.com", "maps.google.com"].includes(host)
-                && (url.pathname.startsWith("/maps") || host === "maps.google.com");
-
-            if (url.protocol !== "https:" || url.username || url.password
-                || (!isMapsShortLink && !isGoogleMapsPage)) {
-                return "";
-            }
-            return url.href;
-        } catch (error) {
-            return "";
-        }
-    }
-
     function resolveEndpoint(value) {
-        if (!value) {
-            return "";
-        }
-
-        try {
-            const url = new URL(value, document.baseURI);
-            if (url.origin !== window.location.origin || url.username || url.password
-                || !url.pathname.endsWith(ENDPOINT_PATH)) {
-                return "";
-            }
-            url.hash = "";
-            return url.href;
-        } catch (error) {
-            return "";
-        }
-    }
-
-    function normalizeRating(value) {
-        const labels = {
-            ONE: 1,
-            TWO: 2,
-            THREE: 3,
-            FOUR: 4,
-            FIVE: 5,
-            ONE_STAR: 1,
-            TWO_STARS: 2,
-            THREE_STARS: 3,
-            FOUR_STARS: 4,
-            FIVE_STARS: 5
-        };
-        const normalized = typeof value === "string" && labels[value.toUpperCase()]
-            ? labels[value.toUpperCase()]
-            : Number(value);
-        if (!Number.isFinite(normalized)) {
-            return null;
-        }
-        return Math.round(Math.min(5, Math.max(1, normalized)));
-    }
-
-    function boundedNumber(value, minimum, maximum) {
-        if (value === null || value === undefined || value === "") {
-            return null;
-        }
-        const number = Number(value);
-        return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : null;
-    }
-
-    function boundedInteger(value, minimum, maximum) {
-        const number = boundedNumber(value, minimum, maximum);
-        return number === null ? null : Math.round(number);
-    }
-
-    function boundedString(value, maximumLength) {
-        if (value === null || value === undefined) {
-            return "";
-        }
-        return Array.from(String(value).trim()).slice(0, maximumLength).join("");
-    }
-
-    function firstDefined(...values) {
-        return values.find((value) => value !== null && value !== undefined);
-    }
-
-    function buildInitials(name) {
-        return name.split(/\s+/u)
-            .filter(Boolean)
-            .slice(0, 2)
-            .map((part) => Array.from(part)[0]?.toLocaleUpperCase("es-AR") || "")
-            .join("") || "G";
+        if (value !== ENDPOINT_PATH) return "";
+        const url = new URL(ENDPOINT_PATH, document.baseURI);
+        if (url.origin !== window.location.origin || !["http:", "https:"].includes(url.protocol)) return "";
+        url.searchParams.set("v", "3.16.3");
+        return url.href;
     }
 
     function formatDateLabel(value) {
@@ -894,28 +716,9 @@
         }
         return new Date(timestamp).toLocaleDateString("es-AR", {
             year: "numeric",
-            month: "short"
-        });
-    }
-
-    function isStale(value) {
-        const timestamp = Date.parse(value);
-        if (!Number.isFinite(timestamp)) {
-            return true;
-        }
-        const age = Date.now() - timestamp;
-        return age > STALE_AFTER || age < -10 * 60 * 1000;
-    }
-
-    if (globalThis.__SOMOS_TEST_MODE__ === true) {
-        Object.defineProperty(globalThis, "__SOMOS_REVIEWS_TESTING__", {
-            configurable: true,
-            value: Object.freeze({
-                maxPayloadSize: MAX_PAYLOAD_SIZE,
-                normalizePayload,
-                readReviewPayload,
-                parseReviewPayload
-            })
+            month: "short",
+            day: "numeric",
+            timeZone: "America/Argentina/Cordoba"
         });
     }
 

@@ -1,10 +1,31 @@
 {
-  "schemaVersion": 1,
-  "status": "preview",
-  "generatedAt": null,
-  "businessName": "Somos Soluciones Contables",
-  "profileUrl": "https://maps.app.goo.gl/HiZke5s4AtENhopQ6",
-  "rating": null,
-  "totalReviews": null,
-  "reviews": []
+  "schemaVersion": 2,
+  "status": "ready",
+  "sample": true,
+  "rating": 4.7,
+  "totalReviews": 3,
+  "attributions": [],
+  "reviews": [
+    {
+      "authorName": "Martina López",
+      "rating": 5,
+      "publishTime": "2026-04-02T15:00:00Z",
+      "text": "Llegué con dudas sobre cómo organizar las cuentas de mi emprendimiento. Me explicaron cada paso con claridad y ahora sé qué revisar al cierre de cada mes.",
+      "portrait": 0
+    },
+    {
+      "authorName": "Federico Ríos",
+      "rating": 4,
+      "publishTime": "2026-03-19T15:00:00Z",
+      "text": "Con mi socio necesitábamos entender por qué algunos meses vendíamos más y, sin embargo, nos quedaba menos dinero disponible. Revisamos juntos las compras, los plazos de cobro y los gastos del local. Nos llevamos un esquema para separar los pagos que vencen esa semana de los que pueden esperar. Lo que más me sirvió fue poder hacer todas las preguntas sin sentir que debía saber de contabilidad de antemano. Después de la reunión nos mandaron por escrito los puntos que habíamos acordado.",
+      "portrait": 1
+    },
+    {
+      "authorName": "Elena Castro",
+      "rating": 5,
+      "publishTime": "2026-02-10T15:00:00Z",
+      "text": "Pensaba que la primera reunión iba a ser difícil. Con ejemplos de mi propio negocio entendí cómo ordenar las facturas y cuándo presentar la documentación.",
+      "portrait": 2
+    }
+  ]
 }

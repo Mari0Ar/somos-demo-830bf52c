@@ -24,10 +24,10 @@
   <link rel="preload" as="font" href="assets/vendor/fonts/a30ddcd349703aff7464.woff2" type="font/woff2" crossorigin>
   <link rel="preload" as="font" href="assets/vendor/fonts/d8e4fe0452aa2076429a.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/vendor/fonts/site-fonts.css?v=3.15.0">
-  <link rel="stylesheet" href="assets/css/site.css?v=3.15.0">
+  <link rel="stylesheet" href="assets/css/site.css?v=3.16.3">
   <script src="assets/js/carousel-control.js?v=3.14.7" defer></script>
   <script src="assets/js/motion.js?v=3.15.0" defer></script>
-  <script src="assets/js/reviews.js?v=3.14.7" defer></script>
+  <script src="assets/js/reviews.js?v=3.16.3" defer></script>
   <script src="assets/js/map.js?v=3.15.0" defer></script>
   <script src="assets/js/site.js?v=3.15.0" defer></script>
 </head>
@@ -441,23 +441,26 @@
           </div>
         </section>
 
-        <section class="reviews" data-reviews-widget data-endpoint="public/data/google-reviews.json" data-profile-url="https://maps.app.goo.gl/HiZke5s4AtENhopQ6" aria-labelledby="reviews-title">
+        <section class="reviews" id="resenas" data-reviews-widget data-endpoint="public/data/google-reviews.json" data-profile-url="https://maps.app.goo.gl/HiZke5s4AtENhopQ6" aria-labelledby="reviews-title">
           <div class="reviews__stage" data-rotation-region>
-            <div class="reviews__top"><div><span class="reviews__google"><i class="fa-brands fa-google" aria-hidden="true"></i></span><p>Reseñas</p></div><button class="rotation-control" type="button" data-rotation="reviews" data-rotation-label="la rotación de las reseñas" aria-label="Pausar la rotación de las reseñas" hidden>Pausar</button><div class="carousel-controls"><button type="button" data-reviews-prev aria-label="Reseña anterior"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button><button type="button" data-reviews-next aria-label="Siguiente reseña"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div></div>
-            <div class="reviews__viewport" data-reviews-viewport><div class="reviews__track" data-reviews-track></div></div>
-            <div class="reviews__dots" data-reviews-dots role="group" aria-label="Paginación de reseñas"></div>
-            <p class="reviews__status" data-reviews-status role="status" aria-live="polite">&#8203;</p>
+            <div class="reviews__top"><div><span class="reviews__symbol" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M18 3H6a4 4 0 0 0-4 4v7a4 4 0 0 0 4 4h1v4l5-4h6a4 4 0 0 0 4-4V7a4 4 0 0 0-4-4Z"/><path d="M7 9h10M7 13h6"/></svg></span><p>Reseñas · Demo</p></div><button class="rotation-control" type="button" data-rotation="reviews" data-rotation-label="la rotación de las reseñas" aria-label="Pausar la rotación de las reseñas" hidden>Pausar</button><div class="carousel-controls"><button type="button" data-reviews-prev disabled aria-label="Reseña anterior"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button><button type="button" data-reviews-next disabled aria-label="Siguiente reseña"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div></div>
+            <div class="reviews__viewport" data-reviews-viewport hidden><div class="reviews__track" data-reviews-track></div></div>
+            <div class="reviews__dots" data-reviews-dots hidden role="group" aria-label="Paginación de reseñas"></div>
+            <p class="reviews__status" data-reviews-status role="status" aria-live="polite">Consultá las reseñas en el perfil del estudio.</p>
           </div>
           <div class="reviews__summary">
-            <p class="eyebrow eyebrow--light">Perfil de Google Business</p>
+            <div class="reviews__credit">
+              <img src="assets/vendor/google-maps/GoogleMaps_Logo_White.svg" alt="Google Maps" width="98" height="18">
+              <span class="reviews__example" hidden data-reviews-sample="Vista previa · Fotos, nombres y reseñas ficticios.">Datos de muestra</span>
+            </div>
             <h3 id="reviews-title">Nuestros clientes hablan por nosotros</h3>
             <p>Los resultados nos respaldan. Transparencia y compromiso son nuestro sello. <strong>SOMOS</strong> tu aliado de confianza.</p>
             <div class="reviews__metrics">
               <div><strong data-reviews-rating hidden>&#8203;</strong><span>Calificación media</span></div>
               <div><strong data-reviews-total hidden>&#8203;</strong><span>Reseñas</span></div>
             </div>
-            <p class="reviews__updated" data-reviews-updated></p>
-            <a href="https://maps.app.goo.gl/HiZke5s4AtENhopQ6" data-reviews-profile target="_blank" rel="noopener noreferrer" class="button button--light">Ver perfil en Google <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+            <div class="reviews__providers" data-reviews-providers hidden></div>
+            <a href="https://maps.app.goo.gl/HiZke5s4AtENhopQ6" data-reviews-profile target="_blank" rel="noopener noreferrer" class="button button--light">Ver perfil en Google Maps</a>
           </div>
         </section>
       </div>
