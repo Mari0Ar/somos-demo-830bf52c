@@ -97,7 +97,24 @@
             return;
         }
 
-        loadMap();
+        // Start before Contacto comes into view. Direct visits bypass the observer.
+        if (!("IntersectionObserver" in window) || window.location.hash === "#contact") {
+            loadMap();
+            return;
+        }
+        const observer = new IntersectionObserver((entries) => {
+            if (entries.some(entry => entry.isIntersecting)) start();
+        }, { rootMargin: "1800px 0px" });
+        function onContact(event) {
+            if (event.target.closest?.('a[href="#contact"]')) start();
+        }
+        function start() {
+            observer.disconnect();
+            document.removeEventListener("click", onContact, true);
+            loadMap();
+        }
+        document.addEventListener("click", onContact, true);
+        observer.observe(root);
     }
 
     function ensureFallback(root, frameHost) {

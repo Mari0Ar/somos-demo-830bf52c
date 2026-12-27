@@ -76,7 +76,7 @@
     };
 
     window.addEventListener("scroll", requestSync, { passive: true });
-    sync();
+    requestSync();
   }
 
   function initNavigation() {

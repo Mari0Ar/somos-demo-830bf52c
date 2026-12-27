@@ -367,7 +367,7 @@
         let hasFocus = false;
         let observer = null;
 
-        function ensureImage(index) {
+        function ensureImage(index, preload = false) {
             const normalizedIndex = modulo(index, slides.length);
             const slide = slides[normalizedIndex];
             const image = slide?.matches("img")
@@ -378,6 +378,8 @@
                 return;
             }
 
+            if (preload && image.dataset.src) image.fetchPriority = "low";
+            if (!preload && image.fetchPriority === "low") image.fetchPriority = "auto";
             if (image.dataset.src && !image.getAttribute("src")) {
                 image.loading = "eager";
                 image.setAttribute("src", image.dataset.src);
@@ -391,12 +393,19 @@
             return image;
         }
 
-        function warmImages(index) {
-            ensureImage(index);
-
-            if (!environment.reducedMotion.matches && slides.length > 1) {
-                ensureImage(index + 1);
+        async function warmImages(index) {
+            const current = ensureImage(index);
+            if (environment.reducedMotion.matches || slides.length < 2) return;
+            // Reserve the initial connection for the visible photo and its fonts.
+            if (current?.decode && !current.complete) {
+                try {
+                    await current.decode();
+                } catch {
+                    // A missing first image must not block the next one.
+                }
             }
+            if (environment.isDestroyed() || environment.reducedMotion.matches || requestedIndex !== index) return;
+            ensureImage(index + 1, true);
         }
 
         function settleMark() {

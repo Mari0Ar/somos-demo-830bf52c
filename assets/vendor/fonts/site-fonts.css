@@ -1,4 +1,4 @@
-/* Latin variable fonts from Fontsource. Font Awesome Free 6.5.1, Copyright 2023 Fonticons, Inc. Licenses accompany this stylesheet. Embedded WOFF2 also supports opening the site from disk. */
+/* Latin variable fonts from Fontsource. Font Awesome Free 6.5.1, Copyright 2023 Fonticons, Inc. Somos Symbols and Somos Social are local subsets (SIL OFL 1.1). Licenses accompany this stylesheet. Embedded WOFF2 also supports opening the site from disk. */
 
 @font-face {
   font-family: 'Manrope';
@@ -25,24 +25,24 @@
 }
 
 @font-face {
-  font-family: 'Font Awesome 6 Free';
+  font-family: 'Somos Symbols';
   font-style: normal;
   font-weight: 900;
   font-display: swap;
-  src: url("1fbdfd5b5eeb365202f3.woff2") format('woff2');
+  src: url("dcc4fb46f9d06edf1ecd.woff2") format('woff2');
 }
 
 @font-face {
-  font-family: 'Font Awesome 6 Brands';
+  font-family: 'Somos Social';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("33bc709adb75706b44e2.woff2") format('woff2');
+  src: url("efe1d033c901b3c24819.woff2") format('woff2');
 }
 
 .fa-solid, .fa-brands { display: inline-block; font-style: normal; font-variant: normal; line-height: 1; text-rendering: auto; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-.fa-solid { font-family: 'Font Awesome 6 Free'; font-weight: 900; }
-.fa-brands { font-family: 'Font Awesome 6 Brands'; font-weight: 400; }
+.fa-solid { font-family: 'Somos Symbols'; font-weight: 900; }
+.fa-brands { font-family: 'Somos Social'; font-weight: 400; }
 
 .fa-arrow-down::before { content: "\f063"; }
 

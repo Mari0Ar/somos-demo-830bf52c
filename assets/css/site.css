@@ -4101,7 +4101,7 @@ body.google-review-modal-open {
   align-items: center;
   justify-content: flex-end;
   gap: 28px;
-  color: rgba(255, 255, 255, 0.45);
+  color: #77808a;
   font-size: 0.78rem;
   text-align: right;
 }
